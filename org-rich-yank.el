@@ -144,7 +144,8 @@ Stores nothing on it if it already has data (e.g. from
     (unless (get-text-property 0 'org-rich-yank-origin head)
       (let ((copy (copy-sequence head)))
         (add-text-properties
-         0 (length copy)
+         0
+         (min 1 (length copy))
          (list 'org-rich-yank-origin 'this-emacs
                'org-rich-yank-buffer (current-buffer) ; if from this emacs, store buffer
                'org-rich-yank-lang (org-rich-yank--get-lang))
