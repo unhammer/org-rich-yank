@@ -142,12 +142,15 @@ Stores nothing on it if it already has data (e.g. from
                          (car kill-ring))))
     ;; Only if no existing origin property:
     (unless (get-text-property 0 'org-rich-yank-origin head)
-      (add-text-properties
-       0 (length head)
-       (list 'org-rich-yank-origin 'this-emacs
-             'org-rich-yank-buffer (current-buffer) ; if from this emacs, store buffer
-             'org-rich-yank-lang (org-rich-yank--get-lang))
-       head))))
+      (let ((copy (copy-sequence head)))
+        (add-text-properties
+         0
+         (min 1 (length copy))
+         (list 'org-rich-yank-origin 'this-emacs
+               'org-rich-yank-buffer (current-buffer) ; if from this emacs, store buffer
+               'org-rich-yank-lang (org-rich-yank--get-lang))
+         copy)
+        (setcar kill-ring copy)))))
 
 
 ;; TODO: check if we can use (x-selection-owner-p 'CLIPBOARD)
