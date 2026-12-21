@@ -60,6 +60,8 @@
 
 ;;; Code:
 
+(require 'subr-x)
+
 (autoload 'org-store-link "ol")
 (autoload 'org-escape-code-in-string "org-src")
 (autoload 'org-src--on-datum-p "org-src")
@@ -109,22 +111,37 @@ the paste as a quote instead of src."
   :group 'org-rich-yank
   :type '(repeat symbol))
 
+(defun org-rich-yank--maybe-in-src-block-p ()
+  "Return non-nil if point may be inside an Org source block.
+This is a fast check used to avoid calling `org-element-at-point'
+on every kill in `org-mode' buffers."
+  (save-excursion
+    (save-match-data
+      (let ((case-fold-search t))
+        (beginning-of-line)
+        (cond
+         ((looking-at-p "\\*+ ") nil)
+         ((looking-at-p "[ \t]*#\\+begin_src\\(?:[ \t]\\|$\\)") t)
+         ((re-search-backward
+           "^\\(?:\\*+ \\|[ \t]*#\\+\\(?:\\(begin\\)_src\\(?:[ \t]\\|$\\)\\|end_src[ \t]*$\\)\\)"
+           nil t)
+          (match-beginning 1)))))))
+
 (defun org-rich-yank--get-lang ()
   "Find source language at point.
 Typically language of buffer major mode, but org source blocks
 should for example use the mode of their block, instead of
 \"org\"."
   ;; Needs to be done when copying, not when pasting, since we look for org src block language
-  (if-let* ((element (and (eq major-mode 'org-mode)
-                          (org-element-at-point)))
-            (type (and (org-src--on-datum-p element) ; o/w takes effect after #+end_src too
-                       (org-element-type element)))
-            (lang (and (eq type 'src-block)
-                       (org-element-property :language element))))
-      lang
-    (replace-regexp-in-string "-mode$" "" (symbol-name major-mode))))
+  (or (and (eq major-mode 'org-mode)
+           (org-rich-yank--maybe-in-src-block-p)
+           (let ((element (org-element-at-point)))
+             (and (eq (org-element-type element) 'src-block)
+                  (org-src--on-datum-p element) ; o/w takes effect after #+end_src too
+                  (org-element-property :language element))))
+      (string-remove-suffix "-mode" (symbol-name major-mode))))
 
-(defun org-rich-yank--guess-interprogram-lang (string)
+(defun org-rich-yank--guess-interprogram-lang (_string)
   "Ignores STRING and returns nil (treat as quote instead of src).
 Used as default for `org-rich-yank-guess-interprogram-lang'."
   nil)
@@ -170,7 +187,7 @@ Used as advice where ORIG-FUN is `interprogram-paste-function'."
               string)
             strings)))
 
-(defun org-rich-yank--xselect-major-mode (&rest ignored)
+(defun org-rich-yank--xselect-major-mode (&rest _ignored)
   "Just return the major-mode as string."
   (org-rich-yank--get-lang))
 
@@ -291,8 +308,8 @@ Useful in case of copy-pasting between different Emacs instances."
 (defun org-rich-yank--treat-as-image ()
   "Non-nil if clipboard contents contain image, and `org-download' feature enabled."
   (and org-rich-yank-download-image
-       (require 'org-download nil 'noerror)
-       (gui-backend-get-selection 'CLIPBOARD 'image/png)))
+       (gui-backend-get-selection 'CLIPBOARD 'image/png)
+       (require 'org-download nil 'noerror)))
 
 ;;;###autoload
 (defun org-rich-yank ()
